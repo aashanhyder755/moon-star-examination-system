@@ -1,1 +1,31 @@
-
+<!doctype html>
+<html lang="ur"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moon Star Admin Data Import</title>
+<style>body{font-family:Arial,sans-serif;background:#f2f5fb;margin:0;padding:18px;color:#17233b}.box{max-width:650px;margin:25px auto;background:white;padding:22px;border-radius:12px;box-shadow:0 3px 16px #0001}h2{color:#174a85}label{display:block;margin:13px 0 5px}input,button{box-sizing:border-box;width:100%;padding:12px;margin:5px 0;border:1px solid #bbc7d8;border-radius:7px;font-size:16px}button{background:#145da0;color:white;border:0;font-weight:bold}button:disabled{opacity:.5}#status{white-space:pre-wrap;background:#f3f6fa;padding:12px;border-radius:7px;margin-top:15px;line-height:1.5}.warn{color:#9b4b00}</style></head>
+<body><main class="box"><h2>Moon Star Online Examination System</h2><h3>Admin Data Import</h3><p>یہ صفحہ Admin کے لیے ہے۔ طلبہ اور کلاسز Firestore میں منتقل ہوں گے۔ پہلے سے موجود document IDs دوبارہ نہیں لکھے جائیں گے۔</p>
+<label>Admin Email</label><input id="email" type="email" autocomplete="username">
+<label>Password</label><input id="password" type="password" autocomplete="current-password">
+<button id="login">Admin Login</button>
+<hr><label>Migration JSON فائل منتخب کریں</label><input id="json" type="file" accept=".json,application/json">
+<button id="import" disabled>Firebase میں ڈیٹا منتقل کریں</button>
+<p class="warn">نوٹ: اس Migration JSON میں تصاویر شامل نہیں ہیں۔ Import شروع کرنے سے پہلے JSON کی درست فائل منتخب کریں۔</p><div id="status">پہلے Admin Login کریں۔</div></main>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getFirestore, doc, getDoc, writeBatch } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+const firebaseConfig={apiKey:'AIzaSyBHlzNH0pmUPH5ShiJrkOoENHN-gKSLKoI',authDomain:'moon-star-examination-sy-ea8f2.firebaseapp.com',projectId:'moon-star-examination-sy-ea8f2',storageBucket:'moon-star-examination-sy-ea8f2.firebasestorage.app',messagingSenderId:'278913345992',appId:'1:278913345992:web:d55d99b355bb7f78da78fd'};
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);const status=document.getElementById('status'),loginBtn=document.getElementById('login'),importBtn=document.getElementById('import');let adminOK=false;
+function say(s){status.textContent=s}
+loginBtn.onclick=async()=>{loginBtn.disabled=true;try{const cred=await signInWithEmailAndPassword(auth,document.getElementById('email').value.trim(),document.getElementById('password').value);const u=await getDoc(doc(db,'users',cred.user.uid));if(!u.exists()||u.data().role!=='admin'){await auth.signOut();throw new Error('اس اکاؤنٹ کے users document میں role=admin موجود نہیں۔')}adminOK=true;importBtn.disabled=false;say('Admin Login کامیاب ہوگیا۔ اب Migration JSON فائل منتخب کریں۔')}catch(e){say('Login ناکام: '+e.message)}finally{loginBtn.disabled=false}};
+importBtn.onclick=async()=>{const file=document.getElementById('json').files[0];if(!adminOK||!file){say('پہلے Admin Login کریں اور JSON فائل منتخب کریں۔');return}importBtn.disabled=true;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.students)||!Array.isArray(data.managedClasses))throw new Error('JSON میں students یا managedClasses کی فہرست موجود نہیں۔');say(`فائل درست ہے۔ طلبہ: ${data.students.length}، کلاسز: ${data.managedClasses.length}
+Import شروع...`);let addedS=0,skipS=0,addedC=0,skipC=0;const tasks=[];
+for(let i=0;i<data.students.length;i++){const id='legacy_'+String(i+1).padStart(5,'0');tasks.push({col:'students',id,value:data.students[i],kind:'s'})}
+for(let i=0;i<data.managedClasses.length;i++){const id='legacy_class_'+String(i+1).padStart(4,'0');tasks.push({col:'classes',id,value:data.managedClasses[i],kind:'c'})}
+for(let start=0;start<tasks.length;start+=350){const part=tasks.slice(start,start+350),batch=writeBatch(db);for(const t of part){const ref=doc(db,t.col,t.id),old=await getDoc(ref);if(old.exists()){if(t.kind==='s')skipS++;else skipC++}else{batch.set(ref,t.value);if(t.kind==='s')addedS++;else addedC++}}await batch.commit();say(`کام جاری ہے...
+طلبہ شامل: ${addedS}، پہلے سے موجود: ${skipS}
+کلاسز شامل: ${addedC}، پہلے سے موجود: ${skipC}`)}say(`Import مکمل!
+طلبہ شامل: ${addedS}، پہلے سے موجود: ${skipS}
+کلاسز شامل: ${addedC}، پہلے سے موجود: ${skipC}
+تصاویر اس JSON میں موجود نہیں تھیں، اس لیے منتقل نہیں ہوئیں۔`)
+}catch(e){say('Import ناکام: '+e.message+'\nبراہ کرم error کا متن بھیجیں۔')}finally{importBtn.disabled=false}};
+onAuthStateChanged(auth,()=>{});
+</script></body></html>
